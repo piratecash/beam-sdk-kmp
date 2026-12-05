@@ -77,7 +77,10 @@ target_include_directories(beam_sdk_offline_context PUBLIC "${CMAKE_CURRENT_SOUR
 target_link_libraries(beam_sdk_offline_context PUBLIC wallet_core)
 add_library(beam_sdk_kmp SHARED src/beam_jni.cpp)
 target_sources(beam_sdk_kmp PRIVATE src/stateless_codec.cpp src/stateless_codec_jni.cpp)
-target_sources(beam_sdk_kmp PRIVATE src/offline_signer.cpp)
+target_sources(beam_sdk_kmp PRIVATE src/offline_signer.cpp src/wallet_db_key.cpp)
+# Beam Core declares SQLITE_HAS_CODEC only on its private sqlite target; sqlite3_key needs it here too.
+set_source_files_properties(src/wallet_db_key.cpp tests/wallet_db_key_test.cpp
+    PROPERTIES COMPILE_DEFINITIONS SQLITE_HAS_CODEC)
 target_sources(beam_sdk_kmp PRIVATE src/transaction_relay.cpp src/transaction_relay_jni.cpp)
 target_link_libraries(beam_sdk_kmp PRIVATE beam_sdk_offline_context)
 
@@ -125,6 +128,16 @@ if(BEAM_SDK_KMP_BUILD_NATIVE_TESTS)
     endif()
     target_link_libraries(beam_sdk_kmp_native_tests PRIVATE wallet_core)
 
+    add_executable(beam_sdk_kmp_wallet_db_key_tests tests/wallet_db_key_test.cpp src/wallet_db_key.cpp)
+    target_include_directories(beam_sdk_kmp_wallet_db_key_tests PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/src" "${BEAM_CORE_DIR}" "${BEAM_CORE_DIR}/3rdparty")
+    target_compile_definitions(beam_sdk_kmp_wallet_db_key_tests PRIVATE BEAM_SDK_KMP_TESTS
+        BEAM_WALLET_FIXTURE_DB="${CMAKE_CURRENT_SOURCE_DIR}/../beam-sdk/src/desktopTest/resources/wallet_sqlcipher_4_2_0.db")
+    if(MSVC)
+        target_compile_definitions(beam_sdk_kmp_wallet_db_key_tests PRIVATE NOMINMAX)
+    endif()
+    target_link_libraries(beam_sdk_kmp_wallet_db_key_tests PRIVATE wallet_core)
+
     # Separate test binaries keep all admission controls out of the shipped JNI API.
     add_executable(beam_sdk_kmp_send_admission_tests tests/send_admission_test.cpp)
     add_library(beam_sdk_kmp_send_admission_fixture SHARED tests/send_admission_test.cpp)
@@ -139,9 +152,10 @@ if(BEAM_SDK_KMP_BUILD_NATIVE_TESTS)
         target_link_libraries(${target} PRIVATE wallet_client_no_ipfs utility beam_sdk_offline_context)
     endforeach()
     foreach(target beam_sdk_kmp_send_admission_tests beam_sdk_kmp_send_admission_fixture)
-        target_sources(${target} PRIVATE src/offline_signer.cpp src/stateless_codec.cpp)
+        target_sources(${target} PRIVATE src/offline_signer.cpp src/stateless_codec.cpp src/wallet_db_key.cpp)
     endforeach()
     enable_testing()
+    add_test(NAME wallet_db_key COMMAND beam_sdk_kmp_wallet_db_key_tests)
     add_test(NAME send_admission COMMAND beam_sdk_kmp_send_admission_tests)
     add_executable(beam_sdk_kmp_snapshot_reorg_tests tests/snapshot_reorg_recovery_test.cpp)
     target_include_directories(beam_sdk_kmp_snapshot_reorg_tests PRIVATE "${BEAM_CORE_DIR}" "${BEAM_CORE_DIR}/3rdparty")
@@ -167,10 +181,11 @@ if(BEAM_SDK_KMP_BUILD_NATIVE_TESTS)
     if(MSVC)
         target_compile_definitions(beam_sdk_kmp_offline_history_fixture PRIVATE NOMINMAX)
     endif()
-    target_sources(beam_sdk_kmp_offline_history_fixture PRIVATE src/offline_signer.cpp src/stateless_codec.cpp)
+    target_sources(beam_sdk_kmp_offline_history_fixture PRIVATE
+        src/offline_signer.cpp src/stateless_codec.cpp src/wallet_db_key.cpp)
     if(NOT ANDROID)
         add_executable(beam_sdk_kmp_offline_signer_tests tests/offline_signer_test.cpp
-            src/offline_signer.cpp src/stateless_codec.cpp)
+            src/offline_signer.cpp src/stateless_codec.cpp src/wallet_db_key.cpp)
         target_include_directories(beam_sdk_kmp_offline_signer_tests PRIVATE
             "${CMAKE_CURRENT_SOURCE_DIR}/src" "${BEAM_CORE_DIR}" "${BEAM_CORE_DIR}/3rdparty" ${JNI_INCLUDE_DIRS})
         target_compile_definitions(beam_sdk_kmp_offline_signer_tests PRIVATE BEAM_SDK_KMP_TESTS

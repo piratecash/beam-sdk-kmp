@@ -81,6 +81,7 @@ run_test_target() {
 build_target beam_sdk_kmp
 if [[ "${BEAM_NATIVE_TESTS:-0}" == "1" ]]; then
     run_test_target beam_sdk_kmp_native_tests
+    run_test_target beam_sdk_kmp_wallet_db_key_tests
     for fixture in send_admission snapshot_reorg; do
         run_test_target "beam_sdk_kmp_${fixture}_tests"
         build_target "beam_sdk_kmp_${fixture}_fixture"

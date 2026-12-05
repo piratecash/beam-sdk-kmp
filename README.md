@@ -65,6 +65,12 @@ The SDK accepts a 64-byte BIP39 seed and a separate random 32-byte WalletDB key.
 both inputs at the Kotlin/JNI boundary and never stores the seed. The embedding Android application
 is responsible for wrapping the DB key with Android Keystore.
 
+SQLCipher gets that key as a raw key, without its 256000-iteration password derivation. WalletDBs
+written by SDK 0.3.2 and earlier used a password derived from the key; the first open after the update
+copies such a WalletDB to the raw key (slow once) and replaces the file atomically. Until that copy
+succeeds the wallet keeps opening with the old password. A wallet directory must have one open session
+at a time, in one process: a second owner writing during the copy would lose that write.
+
 The SDK logs lifecycle transitions, sync phases and failures through Kermit under the `BeamSDK`
 tag, without logging seeds, database keys or payment tokens. The embedding application owns the
 global Kermit writers and severity policy. Beam core's own log is separate and off by default:
