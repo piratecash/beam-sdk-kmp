@@ -65,6 +65,12 @@ The SDK accepts a 64-byte BIP39 seed and a separate random 32-byte WalletDB key.
 both inputs at the Kotlin/JNI boundary and never stores the seed. The embedding Android application
 is responsible for wrapping the DB key with Android Keystore.
 
+SQLCipher gets that key as a raw key, without its 256000-iteration password derivation. WalletDBs
+written by SDK 0.3.2 and earlier used a password derived from the key; the first open after the update
+copies such a WalletDB to the raw key (slow once) and replaces the file atomically. Until that copy
+succeeds the wallet keeps opening with the old password. A wallet directory must have one open session
+at a time, in one process: a second owner writing during the copy would lose that write.
+
 The SDK logs lifecycle transitions, sync phases and failures through Kermit under the `BeamSDK`
 tag, without logging seeds, database keys or payment tokens. The embedding application owns the
 global Kermit writers and severity policy. Beam core's own log is separate and off by default:
@@ -109,7 +115,14 @@ applies every checked-in `native/patches/*.patch` in lexical order. It records t
 patch-stack digest and resulting Core tree digest in the checkout's git directory, so a repeated run
 is idempotent while any changed patch or post-apply source mutation fails closed. Before the first
 application it also requires a pristine tracked tree/index, no non-ignored untracked files, and clean
-submodules at their pinned revisions. The host/Android build scripts then compile that patched source.
+submodules at their pinned revisions. The host/Android build scripts then compile that patched source;
+configuring fails for a Core checkout that lacks the SQLCipher patch (0022).
+
+Both build scripts first run `fetch-sqlcipher.sh <build dir>/sqlcipher-src`. It downloads the
+`sqlcipher-src` crate pinned in `native/sqlcipher.lock` (cached in `.native-cache/` only when its
+SHA-256 matches) and stages SQLCipher 4.20 / SQLite 3.54.1 with LibTomCrypt from it on every run.
+Patch 0022 builds Beam Core's `sqlite` target from those sources instead of the vendored
+SQLCipher 4.2.0, so configuring Beam Core outside these scripts fails. It needs `curl` and `tar`.
 
 ```shell
 ./scripts/fetch-beam-core.sh

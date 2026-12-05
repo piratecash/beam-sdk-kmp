@@ -23,10 +23,13 @@ case "$(uname -s)-$(uname -m)" in
     *) echo "Unsupported host: $(uname -s)-$(uname -m)" >&2; exit 1 ;;
 esac
 
+sqlcipher_dir="$("$repo_root/scripts/fetch-sqlcipher.sh" "$build_dir/sqlcipher-src")"
+
 cmake_args=(
     -S "$repo_root/native"
     -B "$build_dir"
     -DBEAM_CORE_DIR="$core_dir"
+    -DBEAM_SDK_SQLCIPHER_DIR="$sqlcipher_dir"
     -DCMAKE_BUILD_TYPE=Release
 )
 if [[ -n "${BOOST_ROOT:-}" ]]; then
@@ -78,12 +81,13 @@ run_test_target() {
 build_target beam_sdk_kmp
 if [[ "${BEAM_NATIVE_TESTS:-0}" == "1" ]]; then
     run_test_target beam_sdk_kmp_native_tests
+    run_test_target beam_sdk_kmp_wallet_db_key_tests
     for fixture in send_admission snapshot_reorg; do
         run_test_target "beam_sdk_kmp_${fixture}_tests"
         build_target "beam_sdk_kmp_${fixture}_fixture"
     done
     build_target beam_sdk_kmp_offline_history_fixture
-    for test in offline_context offline_signing stateless_codec offline_signer transaction_relay; do
+    for test in offline_context offline_signing stateless_codec offline_signer transaction_relay peer_input; do
         run_test_target "beam_sdk_kmp_${test}_tests"
     done
     offline_signer_binary="$(test_binary_path beam_sdk_kmp_offline_signer_tests)"

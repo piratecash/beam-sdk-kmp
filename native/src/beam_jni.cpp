@@ -1,6 +1,7 @@
 #include <jni.h>
 #include "offline_context.h"
 #include "offline_signer.h"
+#include "wallet_db_key.h"
 
 #include "core/block_crypt.h"
 #include "wallet/client/wallet_client.h"
@@ -259,27 +260,6 @@ std::uint64_t toAtomic(const AmountBig::Number& value) {
     return low;
 }
 
-std::string base64Url(const std::vector<std::uint8_t>& bytes) {
-    static constexpr char alphabet[] =
-        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-    std::string output;
-    output.reserve((bytes.size() * 4 + 2) / 3);
-    std::uint32_t accumulator = 0;
-    int bits = 0;
-    for (std::uint8_t value : bytes) {
-        accumulator = (accumulator << 8U) | value;
-        bits += 8;
-        while (bits >= 6) {
-            bits -= 6;
-            output.push_back(alphabet[(accumulator >> bits) & 0x3fU]);
-        }
-    }
-    if (bits > 0) {
-        output.push_back(alphabet[(accumulator << (6 - bits)) & 0x3fU]);
-    }
-    return output;
-}
-
 class ByteWiper {
 public:
     explicit ByteWiper(std::vector<std::uint8_t>& value) : value_(value) {}
@@ -289,17 +269,6 @@ public:
 
 private:
     std::vector<std::uint8_t>& value_;
-};
-
-class StringWiper {
-public:
-    explicit StringWiper(std::string& value) : value_(value) {}
-    ~StringWiper() { std::fill(value_.begin(), value_.end(), '\0'); }
-    StringWiper(const StringWiper&) = delete;
-    StringWiper& operator=(const StringWiper&) = delete;
-
-private:
-    std::string& value_;
 };
 
 // Above BEAM_LOG_LEVEL_CRITICAL, so the console sink accepts nothing: level_accepted is
@@ -747,9 +716,7 @@ public:
         std::filesystem::create_directories(utf8Path(storagePath_));
         beam::SecString seed;
         seed.assign(reinterpret_cast<const char*>(seedBytes.data()), seedBytes.size());
-        auto passwordText = base64Url(keyBytes);
-        StringWiper passwordWiper(passwordText);
-        beam::SecString password(passwordText);
+        auto password = beam::sdk::rawKeyLiteral(keyBytes);
         database_ = beam::wallet::WalletDB::init(
             databasePath(),
             password,
@@ -768,9 +735,9 @@ public:
     void open(const std::vector<std::uint8_t>& keyBytes) {
         Rules::Scope scope(rules_);
         beam::io::Reactor::Scope reactorScope(*reactor_);
-        auto passwordText = base64Url(keyBytes);
-        StringWiper passwordWiper(passwordText);
-        beam::SecString password(passwordText);
+        auto password = beam::sdk::prepareWalletDb(databasePath(), keyBytes) == beam::sdk::WalletDbKey::Raw
+            ? beam::sdk::rawKeyLiteral(keyBytes)
+            : beam::sdk::legacyPassword(keyBytes);
         database_ = beam::wallet::WalletDB::open(databasePath(), password);
         if (!database_) throw std::runtime_error("Unable to open encrypted Beam WalletDB");
         int storedNetwork = -1;

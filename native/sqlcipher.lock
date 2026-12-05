@@ -1,0 +1,3 @@
+version=420.0.0+sqlcipher-4.20.0-sqlite-3.54.1-libtomcrypt-1.18.2
+url=https://static.crates.io/crates/sqlcipher-src/sqlcipher-src-420.0.0%2Bsqlcipher-4.20.0-sqlite-3.54.1-libtomcrypt-1.18.2.crate
+sha256=fd6b5280ed2593d07b2816ec531821c15c306903bcca224716f1fbcc2bbfedfe

@@ -35,8 +35,10 @@ abis="$(sed -n 's/^beamSdk.androidAbis=//p' "$repo_root/gradle.properties")"
 IFS=',' read -r -a abi_list <<< "$abis"
 for abi in "${abi_list[@]}"; do
     build_dir="${BEAM_ANDROID_BUILD_ROOT:-$repo_root/.native-cache/build-android}/$abi"
+    sqlcipher_dir="$("$repo_root/scripts/fetch-sqlcipher.sh" "$build_dir/sqlcipher-src")"
     cmake -S "$repo_root/native" -B "$build_dir" \
         -DBEAM_CORE_DIR="$core_dir" \
+        -DBEAM_SDK_SQLCIPHER_DIR="$sqlcipher_dir" \
         -DCMAKE_TOOLCHAIN_FILE="$ndk_dir/build/cmake/android.toolchain.cmake" \
         -DANDROID_ABI="$abi" \
         -DANDROID_PLATFORM=android-27 \

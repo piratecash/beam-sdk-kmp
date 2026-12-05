@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "testedCommit": "a387d69cd8241e6a5fbaff75dbb22809bf4db00a",
+  "testedCommit": "661aa8c2c6304fae89de4a467145a322bf43e0f9",
   "coreCommit": "9c4366aae08e7fbde7bc8d65f828a0deace68bfc",
-  "smokeScope": "CI SDK/native artifacts from testedCommit (run 39126735771: android-aar and native-android, identical .so sha256 per ABI, and identical again inside the harness APK; arm64-v8a b977ab3452cef2839e1c75cde1b1aaa61b3676b5fdf924cd713533042b76ba1e, armeabi-v7a 20153e948550544d0c6695922ad31507456b64350f4d0cbc7c778b94dc36b251) in an isolated Testnet sample with a random seed and no INTERNET permission: create, cold reopen, PublicOffline receive token without an SBBS address, Regular receive token and its SBBS address both parsed back as Regular by the stateless parser and the SBBS address stable across calls (new in this release), unfunded offline quote rejected, empty send inventory after reopen; no network start or send. The two ABIs used separate runIds (39126735771 and 39126735771-v7a). The harness has no funds and never starts the wallet, so the interactive (Regular) send path is covered off-device by the native host tests and the Kotlin JNI fixture tests on the same source.",
+  "smokeScope": "CI SDK/native artifacts from testedCommit (run 47523382072: android-aar and native-android, identical .so sha256 per ABI, and identical again inside the harness APK; arm64-v8a 803b0f37d0aba87c92a1b9f4c9fd88d21985cd959e8bcb8fe8ab0e289f8e06f2, armeabi-v7a 933058b197b08daaa57780e2834234b8432e894a5149f1755a7f0ac8752d4cb8) in an isolated Testnet sample with a random seed and no INTERNET permission: create, cold reopen, PublicOffline receive token without an SBBS address, Regular receive token and its SBBS address both parsed back as Regular by the stateless parser and the SBBS address stable across calls, unfunded offline quote rejected, empty send inventory after reopen; no network start or send. The harness ran as fresh packages cash.p.beam.releasecheck.v033 (arm64-v8a) and cash.p.beam.releasecheck.v033a7 (armeabi-v7a) with runIds 47523382072 and 47523382072-v7a. This release builds the wallet DB on SQLCipher 4.20 (LibTomCrypt) and opens it with a raw key, so create and cold reopen exercise the new key path; the one-time migration of a legacy-keyed wallet is covered by the native wallet_db_key host test, the SQLCipher 4.2 fixture test, and an in-place upgrade of a v0.3.2 sample on an arm64 emulator.",
   "android": {
     "arm64-v8a": {
       "status": "passed",
@@ -10,7 +10,7 @@
       "apiLevel": 37,
       "nativeVersion": "beam-7.5.14493+9c4366aae08e7fbde7bc8d65f828a0deace68bfc",
       "walletSmoke": "passed",
-      "testedAtUtc": "2026-10-18T12:35:17Z"
+      "testedAtUtc": "2026-12-05T13:31:43Z"
     },
     "armeabi-v7a": {
       "status": "passed",
@@ -18,7 +18,7 @@
       "apiLevel": 37,
       "nativeVersion": "beam-7.5.14493+9c4366aae08e7fbde7bc8d65f828a0deace68bfc",
       "walletSmoke": "passed",
-      "testedAtUtc": "2026-10-18T12:35:44Z"
+      "testedAtUtc": "2026-12-05T13:32:06Z"
     }
   }
 }
