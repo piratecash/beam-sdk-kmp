@@ -71,7 +71,58 @@ class NativeWalletSmokeTest {
             directory.deleteRecursively()
         }
     }
+
+    /**
+     * The fixture was created by the published v0.3.2 desktop native (SQLCipher 4.2.0) with
+     * `createNew(Testnet, seed = 0x40 + i, key below)` and one `receiveAddress(Regular)` call.
+     */
+    @Test
+    fun openExisting_walletWrittenBySqlcipher4_2_keepsOwnerAndStoredAddressAndRejectsWrongKey() = runBlocking {
+        val directory = Files.createTempDirectory("beam-sdk-wallet-fixture-")
+        val walletDirectory = directory.resolve("wallet")
+        val config = BeamSdkConfig(BeamNetwork.Testnet, walletDirectory.toString(), BeamLogLevel.None)
+        val key = ByteArray(32) { index -> (0x11 * (index % 15 + 1)).toByte() }
+        val fixtureSeed = ByteArray(64) { index -> (0x40 + index).toByte() }
+        val otherSeed = ByteArray(64) { index -> (0x41 + index).toByte() }
+        try {
+            Files.createDirectories(walletDirectory)
+            checkNotNull(javaClass.getResourceAsStream("/wallet_sqlcipher_4_2_0.db")).use {
+                Files.copy(it, walletDirectory.resolve("wallet.db"))
+            }
+
+            assertFailsWith<BeamFailure.Storage> {
+                BeamWalletFactory().openExisting(config, ByteArray(32) { 7 })
+            }
+
+            withTimeout(30_000) {
+                BeamWalletFactory().openExisting(config, key).useSession {
+                    val regular = it.receiveAddress(BeamAddressType.Regular)
+                    assertEquals(FIXTURE_REGULAR_TOKEN, regular.token)
+                    assertEquals(FIXTURE_SBBS_ADDRESS, regular.sbbsAddress)
+
+                    // The owner registry keys on the master key decrypted from the fixture, so only
+                    // the generation seed collides with it.
+                    val sameSeed = config.copy(storagePath = directory.resolve("same-seed").toString())
+                    assertFailsWith<BeamFailure.Validation> {
+                        BeamWalletFactory().createNew(sameSeed, fixtureSeed, key).close()
+                    }
+                    val otherOwner = config.copy(storagePath = directory.resolve("other-seed").toString())
+                    BeamWalletFactory().createNew(otherOwner, otherSeed, key).useSession { }
+                }
+            }
+        } finally {
+            key.fill(0)
+            fixtureSeed.fill(0)
+            otherSeed.fill(0)
+            directory.deleteRecursively()
+        }
+    }
 }
+
+private const val FIXTURE_REGULAR_TOKEN =
+    "4Mcw2JMqjziHTJbfZu4u65rrkmJEFTdkSu48j9QGBinABEnAwyfPTEHC6BguWKhhMJguGMvBVSRT1qjzA59p7gLKkKdMjt" +
+        "vhMzzKY2KTgK4jdU1whd59bXLm429mMERgWAV7W"
+private const val FIXTURE_SBBS_ADDRESS = "3596691043505505f59f83db8e3ac2190d82c06773d06f31ad5d6bd35fc757a8262"
 
 private suspend fun <T> BeamWalletSession.useSession(block: suspend (BeamWalletSession) -> T): T =
     try {

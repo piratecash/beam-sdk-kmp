@@ -109,7 +109,14 @@ applies every checked-in `native/patches/*.patch` in lexical order. It records t
 patch-stack digest and resulting Core tree digest in the checkout's git directory, so a repeated run
 is idempotent while any changed patch or post-apply source mutation fails closed. Before the first
 application it also requires a pristine tracked tree/index, no non-ignored untracked files, and clean
-submodules at their pinned revisions. The host/Android build scripts then compile that patched source.
+submodules at their pinned revisions. The host/Android build scripts then compile that patched source;
+configuring fails for a Core checkout that lacks the SQLCipher patch (0022).
+
+Both build scripts first run `fetch-sqlcipher.sh <build dir>/sqlcipher-src`. It downloads the
+`sqlcipher-src` crate pinned in `native/sqlcipher.lock` (cached in `.native-cache/` only when its
+SHA-256 matches) and stages SQLCipher 4.20 / SQLite 3.54.1 with LibTomCrypt from it on every run.
+Patch 0022 builds Beam Core's `sqlite` target from those sources instead of the vendored
+SQLCipher 4.2.0, so configuring Beam Core outside these scripts fails. It needs `curl` and `tar`.
 
 ```shell
 ./scripts/fetch-beam-core.sh

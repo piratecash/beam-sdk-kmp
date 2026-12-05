@@ -10,14 +10,25 @@ get_filename_component(BEAM_CORE_DIR "${BEAM_CORE_DIR}" REALPATH)
 if(NOT EXISTS "${BEAM_CORE_DIR}/wallet/client/wallet_client.h")
     message(FATAL_ERROR "BEAM_CORE_DIR does not contain a Beam Core checkout")
 endif()
+file(READ "${BEAM_CORE_DIR}/3rdparty/sqlite/CMakeLists.txt" BEAM_CORE_SQLITE_CMAKE)
+if(NOT BEAM_CORE_SQLITE_CMAKE MATCHES "BEAM_SDK_SQLCIPHER_DIR")
+    message(FATAL_ERROR "Beam Core at ${BEAM_CORE_DIR} lacks the SQLCipher patch (0022): "
+        "move it aside and re-fetch with scripts/fetch-beam-core.sh")
+endif()
+if(NOT DEFINED BEAM_SDK_SQLCIPHER_DIR OR NOT EXISTS "${BEAM_SDK_SQLCIPHER_DIR}/include/sqlite/sqlite3.h")
+    message(FATAL_ERROR "BEAM_SDK_SQLCIPHER_DIR must point to sources staged by scripts/fetch-sqlcipher.sh")
+endif()
+get_filename_component(BEAM_SDK_SQLCIPHER_DIR "${BEAM_SDK_SQLCIPHER_DIR}" REALPATH)
 
 # Release binaries must not disclose or depend on the local checkout location. This also keeps
 # diagnostics embedded through __FILE__ stable across CI hosts.
 if(MSVC)
     add_compile_options("/experimental:deterministic")
     add_compile_options("/pathmap:${BEAM_CORE_DIR}=beam-core")
+    add_compile_options("/pathmap:${BEAM_SDK_SQLCIPHER_DIR}=sqlcipher")
 else()
     add_compile_options("-ffile-prefix-map=${BEAM_CORE_DIR}=beam-core")
+    add_compile_options("-ffile-prefix-map=${BEAM_SDK_SQLCIPHER_DIR}=sqlcipher")
     add_compile_options("-ffile-prefix-map=${CMAKE_CURRENT_SOURCE_DIR}=beam-sdk-native")
 endif()
 
@@ -50,6 +61,8 @@ endif()
 if(DEFINED ENV{OPENSSL_ROOT_DIR})
     include_directories(BEFORE "$ENV{OPENSSL_ROOT_DIR}/include")
 endif()
+# Beam Core includes "sqlite/sqlite3.h"; resolve it to the staged SQLCipher, not the vendored 4.2.0.
+include_directories(BEFORE "${BEAM_SDK_SQLCIPHER_DIR}/include")
 
 add_subdirectory("${BEAM_CORE_DIR}" "${CMAKE_BINARY_DIR}/beam-core" EXCLUDE_FROM_ALL)
 

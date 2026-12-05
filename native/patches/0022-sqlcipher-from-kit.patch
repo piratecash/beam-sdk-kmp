@@ -1,0 +1,141 @@
+diff --git a/3rdparty/sqlite/CMakeLists.txt b/3rdparty/sqlite/CMakeLists.txt
+--- a/3rdparty/sqlite/CMakeLists.txt
++++ b/3rdparty/sqlite/CMakeLists.txt
+@@ -1,22 +1,97 @@
+ cmake_minimum_required(VERSION 3.11)
+ 
+-set(SQLITE_SRC
+-    sqlite3.c
+-)
++# The SDK builds SQLCipher with LibTomCrypt from sources staged by scripts/fetch-sqlcipher.sh;
++# the SQLCipher 4.2.0 vendored next to this file is not compiled.
++if(NOT DEFINED BEAM_SDK_SQLCIPHER_DIR
++        OR NOT EXISTS "${BEAM_SDK_SQLCIPHER_DIR}/sqlcipher.c"
++        OR NOT EXISTS "${BEAM_SDK_SQLCIPHER_DIR}/libtomcrypt_sources.cmake"
++        OR NOT EXISTS "${BEAM_SDK_SQLCIPHER_DIR}/libtomcrypt/headers/tomcrypt.h")
++    message(FATAL_ERROR "SQLCipher sources are not staged: configure through native/ "
++        "(scripts/build-native-host.sh / scripts/build-native-android.sh)")
++endif()
++
++include("${BEAM_SDK_SQLCIPHER_DIR}/libtomcrypt_sources.cmake")
++list(TRANSFORM BEAM_SDK_LIBTOMCRYPT_SOURCES PREPEND "${BEAM_SDK_SQLCIPHER_DIR}/")
++
++# Generated into the build tree: fetch-beam-core.sh rejects untracked files in the Core checkout.
++# The header is force-included because LibTomCrypt drops its own XFREE prototype under libc fortify macros.
++set(BEAM_LTC_SECURE_FREE "${CMAKE_CURRENT_BINARY_DIR}/beam_ltc_secure_free")
++file(CONFIGURE OUTPUT "${BEAM_LTC_SECURE_FREE}.h" @ONLY CONTENT [=[
++void beam_ltc_secure_free(void *p);
++]=])
++file(CONFIGURE OUTPUT "${BEAM_LTC_SECURE_FREE}.c" @ONLY CONTENT [=[
++#include <stdlib.h>
+ 
+-add_library(sqlite STATIC ${SQLITE_SRC})
++#if defined(_WIN32)
++#include <malloc.h>
++#define BEAM_USABLE_SIZE(p) _msize(p)
++#elif defined(__APPLE__)
++#include <malloc/malloc.h>
++#define BEAM_USABLE_SIZE(p) malloc_size(p)
++#else
++#include <malloc.h>
++#define BEAM_USABLE_SIZE(p) malloc_usable_size(p)
++#endif
++
++void beam_ltc_secure_free(void *p)
++{
++    volatile unsigned char *bytes = p;
++    size_t size;
++    if (!p) return;
++    size = BEAM_USABLE_SIZE(p);
++    while (size--) *bytes++ = 0;
++    free(p);
++}
++]=])
++
++# LibTomCrypt falls back to clock() jitter when the OS RNG fails; without ANSI_RNG the open fails closed.
++set(BEAM_LTC_RNG_SOURCE "${BEAM_SDK_SQLCIPHER_DIR}/libtomcrypt/prngs/rng_get_bytes.c")
++list(FIND BEAM_SDK_LIBTOMCRYPT_SOURCES "${BEAM_LTC_RNG_SOURCE}" BEAM_LTC_RNG_INDEX)
++file(READ "${BEAM_LTC_RNG_SOURCE}" BEAM_LTC_RNG)
++string(REPLACE "\n#define ANSI_RNG\n" "\n" BEAM_LTC_RNG_PATCHED "${BEAM_LTC_RNG}")
++string(LENGTH "${BEAM_LTC_RNG}" BEAM_LTC_RNG_LENGTH)
++string(LENGTH "${BEAM_LTC_RNG_PATCHED}" BEAM_LTC_RNG_PATCHED_LENGTH)
++math(EXPR BEAM_LTC_RNG_REMOVED "${BEAM_LTC_RNG_LENGTH} - ${BEAM_LTC_RNG_PATCHED_LENGTH}")
++if(BEAM_LTC_RNG_INDEX EQUAL -1 OR NOT BEAM_LTC_RNG_REMOVED EQUAL 17
++        OR BEAM_LTC_RNG_PATCHED MATCHES "define[ \t]+ANSI_RNG")
++    message(FATAL_ERROR "Unexpected LibTomCrypt rng_get_bytes.c: cannot disable its clock() RNG fallback")
++endif()
++list(REMOVE_AT BEAM_SDK_LIBTOMCRYPT_SOURCES ${BEAM_LTC_RNG_INDEX})
++file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/rng_get_bytes.c.in" "${BEAM_LTC_RNG_PATCHED}")
++configure_file("${CMAKE_CURRENT_BINARY_DIR}/rng_get_bytes.c.in" "${CMAKE_CURRENT_BINARY_DIR}/rng_get_bytes.c" COPYONLY)
++
++add_library(sqlite STATIC "${BEAM_SDK_SQLCIPHER_DIR}/sqlcipher.c" ${BEAM_SDK_LIBTOMCRYPT_SOURCES}
++    "${BEAM_LTC_SECURE_FREE}.c" "${CMAKE_CURRENT_BINARY_DIR}/rng_get_bytes.c")
++target_include_directories(sqlite PRIVATE "${BEAM_SDK_SQLCIPHER_DIR}/libtomcrypt/headers")
+ 
+ target_compile_definitions(sqlite PUBLIC SQLITE_HAS_CODEC)
++target_compile_definitions(sqlite PRIVATE
++    LTC_SOURCE
++    SQLCIPHER_CRYPTO_LIBTOMCRYPT
++    # Otherwise SQLCipher logs to logcat/os_log/stderr regardless of the SDK log level.
++    SQLCIPHER_OMIT_DEFAULT_LOGGING
++    SQLITE_THREADSAFE=1
++    # LibTomCrypt frees HMAC/PBKDF2 buffers holding the key without wiping them.
++    XFREE=beam_ltc_secure_free
++    LTC_CLEAN_STACK
++    SQLITE_EXTRA_INIT=sqlcipher_extra_init
++    SQLITE_EXTRA_SHUTDOWN=sqlcipher_extra_shutdown)
+ if (EMSCRIPTEN)
+     target_compile_definitions(sqlite PUBLIC OMIT_MEMLOCK)
+ endif()
+ 
+-target_link_libraries(sqlite PRIVATE OpenSSL::Crypto)
+-if(OPENSSL_USE_STATIC_LIBS AND MSVC)
+-    target_link_libraries(sqlite PRIVATE crypt32.lib)
+-    if(MSVC_VERSION GREATER_EQUAL 1900)
+-        target_link_libraries(sqlite PRIVATE legacy_stdio_definitions.lib)
+-    endif()
++# The generated sources live in the build tree, so map it too: LTC_ARGCHK embeds __FILE__.
++if(MSVC)
++    target_compile_options(sqlite PRIVATE /O2 "/FI${BEAM_LTC_SECURE_FREE}.h"
++        "/pathmap:${CMAKE_CURRENT_BINARY_DIR}=sqlcipher-build")
++else()
++    target_compile_options(sqlite PRIVATE -O2 -fvisibility=hidden "SHELL:-include \"${BEAM_LTC_SECURE_FREE}.h\""
++        "-ffile-prefix-map=${CMAKE_CURRENT_BINARY_DIR}=sqlcipher-build")
++endif()
++
++if(WIN32)
++    # LibTomCrypt's RNG uses CryptGenRandom.
++    target_link_libraries(sqlite PRIVATE advapi32)
+ endif()
+ 
+ if(UNIX AND NOT ANDROID)
+@@ -26,4 +101,6 @@ endif()
+ if(ANDROID)
+     # On Android there's no tmp partition, so always use a MEMORY temp store.
+     target_compile_definitions(sqlite PRIVATE SQLITE_TEMP_STORE=3)
++else()
++    target_compile_definitions(sqlite PRIVATE SQLITE_TEMP_STORE=2)
+ endif()
+diff --git a/wallet/core/wallet_db.cpp b/wallet/core/wallet_db.cpp
+--- a/wallet/core/wallet_db.cpp
++++ b/wallet/core/wallet_db.cpp
+@@ -17,6 +17,9 @@
+ #include "utility/logger.h"
+ #include "utility/helpers.h"
+ #include "sqlite/sqlite3.h"
++#if SQLITE_VERSION_NUMBER < 3054000
++#error "Old vendored SQLCipher header; build through native/, which puts the staged SQLCipher 4.20 header first"
++#endif
+ #include "core/block_rw.h"
+ #include "wallet/core/common.h"
+ #include "wallet/core/common_utils.h"
+@@ -347,6 +350,9 @@ namespace beam::wallet
+             }
+             int ret = sqlite3_key(db, password.data(), static_cast<int>(password.size()));
+             throwIfError(ret, db);
++            // SQLCipher 4.2 wiped freed memory by default; 4.20 needs this pragma, which applies process-wide.
++            ret = sqlite3_exec(db, "PRAGMA cipher_memory_security = ON;", nullptr, nullptr, nullptr);
++            throwIfError(ret, db);
+         }
+ 
+         struct CoinSelector

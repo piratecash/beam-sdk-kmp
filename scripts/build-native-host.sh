@@ -23,10 +23,13 @@ case "$(uname -s)-$(uname -m)" in
     *) echo "Unsupported host: $(uname -s)-$(uname -m)" >&2; exit 1 ;;
 esac
 
+sqlcipher_dir="$("$repo_root/scripts/fetch-sqlcipher.sh" "$build_dir/sqlcipher-src")"
+
 cmake_args=(
     -S "$repo_root/native"
     -B "$build_dir"
     -DBEAM_CORE_DIR="$core_dir"
+    -DBEAM_SDK_SQLCIPHER_DIR="$sqlcipher_dir"
     -DCMAKE_BUILD_TYPE=Release
 )
 if [[ -n "${BOOST_ROOT:-}" ]]; then

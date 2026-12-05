@@ -1,8 +1,10 @@
 #include "wallet/core/wallet_db.h"
 #include "wallet/core/wallet.h"
 #include "utility/io/reactor.h"
+#include "sqlite/sqlite3.h"
 
 #include <chrono>
+#include <cstdlib>
 #include <filesystem>
 #include <iostream>
 #include <memory>
@@ -16,6 +18,27 @@ void require(bool condition, const char* message)
 {
     if (!condition)
         throw std::runtime_error(message);
+}
+
+// The setting is process-wide, so a fresh connection reports what keyed wallet opens enabled.
+bool sqlcipherMemorySecurityOn()
+{
+    sqlite3* probe = nullptr;
+    require(sqlite3_open(":memory:", &probe) == SQLITE_OK, "failed to open the SQLite probe");
+    int state = 0;
+    sqlite3_exec(
+        probe,
+        "PRAGMA cipher_memory_security;",
+        [](void* out, int, char** values, char**)
+        {
+            *static_cast<int*>(out) = values[0] ? std::atoi(values[0]) : 0;
+            return 0;
+        },
+        &state,
+        nullptr
+    );
+    sqlite3_close(probe);
+    return state == 1;
 }
 
 class RecordingNetwork final : public beam::proto::FlyClient::INetwork
@@ -113,6 +136,7 @@ int main()
             WalletDB::init(databasePath.string(), password, seed)
         );
         require(static_cast<bool>(database), "failed to create WalletDB test fixture");
+        require(sqlcipherMemorySecurityOn(), "keyed WalletDB open left SQLCipher memory security off");
 
         const TxID transactionId = {{1, 3, 4, 5, 65}};
         const ByteBuffer value = {9, 8, 7, 6};
